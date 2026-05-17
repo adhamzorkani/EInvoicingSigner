@@ -18,8 +18,17 @@ public class TokenSigner
     private string dllLibPath = "eps2003csp11.dll";
     private string TokenPin = "999999999";
     private string TokenCertificate = "Egypt Trust Sealing CA";
+    private static readonly JsonSerializerSettings DocumentSerializerSettings = new JsonSerializerSettings()
+    {
+        FloatFormatHandling = FloatFormatHandling.String,
+        FloatParseHandling = FloatParseHandling.Decimal,
+        DateFormatHandling = DateFormatHandling.IsoDateFormat,
+        DateParseHandling = DateParseHandling.None
+    };
 
     public string DllLibPath { get => dllLibPath; set => dllLibPath = value; }
+    public string Pin { get => TokenPin; set => TokenPin = value; }
+    public string CertificateIssuer { get => TokenCertificate; set => TokenCertificate = value; }
 
     public static void Main(String[] args)
     {
@@ -42,12 +51,12 @@ public class TokenSigner
             if (args.Length >= 2)
             {
                 Console.WriteLine("Second argument " + args[1]);
-                tokenSigner.TokenPin = args[1];
+                tokenSigner.Pin = args[1];
             }
             if (args.Length >= 3)
             {
                 Console.WriteLine("Third argument " + args[2]);
-                tokenSigner.TokenCertificate = args[2];
+                tokenSigner.CertificateIssuer = args[2];
             }
             if (args.Length >= 4)
             {
@@ -55,46 +64,52 @@ public class TokenSigner
                 tokenSigner.DllLibPath = args[3];
 
             }
-
-            if (File.Exists(args[0] + @"\SourceDocumentJson.json") == false)
-            {
-                Console.WriteLine("The file " + args[0] + @"\SourceDocumentJson.json is not exist");
-            }
-            else
-            {
-                String cades = "";
-                String SourceDocumentJson = File.ReadAllText(args[0] + @"\SourceDocumentJson.json");
-                JObject request = JsonConvert.DeserializeObject<JObject>(SourceDocumentJson, new JsonSerializerSettings()
-                {
-                    FloatFormatHandling = FloatFormatHandling.String,
-                    FloatParseHandling = FloatParseHandling.Decimal,
-                    DateFormatHandling = DateFormatHandling.IsoDateFormat,
-                    DateParseHandling = DateParseHandling.None
-                });
-
-                //Start serialize
-                String canonicalString = tokenSigner.Serialize(request);
-                File.WriteAllBytes(args[0] + @"\CanonicalString.txt", System.Text.Encoding.UTF8.GetBytes(canonicalString));
-                // retrieve cades
-                if (request["documentTypeVersion"].Value<string>() == "0.9")
-                {
-                    cades = "ANY";
-                }
-                else
-                {
-                    cades = tokenSigner.SignWithCMS(canonicalString);
-                }
-                File.WriteAllBytes(args[0] + @"\Cades.txt", System.Text.Encoding.UTF8.GetBytes(cades));
-                JObject signaturesObject = new JObject(
-                                       new JProperty("signatureType", "I"),
-                                       new JProperty("value", cades));
-                JArray signaturesArray = new JArray();
-                signaturesArray.Add(signaturesObject);
-                request.Add("signatures", signaturesArray);
-                String fullSignedDocument = "{\"documents\":[" + request.ToString() + "]}";
-                File.WriteAllBytes(args[0] + @"\FullSignedDocument.json", System.Text.Encoding.UTF8.GetBytes(fullSignedDocument));
-            }
+            string errorMessage = string.Empty;
+            if (!tokenSigner.TrySignFolder(args[0], out errorMessage))
+                Console.WriteLine(errorMessage);
         }
+    }
+
+    public bool TrySignFolder(string folderPath, out string errorMessage)
+    {
+        string sourceDocumentPath = Path.Combine(folderPath, "SourceDocumentJson.json");
+        if (!File.Exists(sourceDocumentPath))
+        {
+            errorMessage = "The file " + sourceDocumentPath + " is not exist";
+            return false;
+        }
+
+        string sourceDocumentJson = File.ReadAllText(sourceDocumentPath);
+        SigningArtifacts artifacts = SignDocument(sourceDocumentJson);
+        File.WriteAllBytes(Path.Combine(folderPath, "CanonicalString.txt"), Encoding.UTF8.GetBytes(artifacts.CanonicalString));
+        File.WriteAllBytes(Path.Combine(folderPath, "Cades.txt"), Encoding.UTF8.GetBytes(artifacts.Cades));
+        File.WriteAllBytes(Path.Combine(folderPath, "FullSignedDocument.json"), Encoding.UTF8.GetBytes(artifacts.FullSignedDocument));
+        errorMessage = string.Empty;
+        return true;
+    }
+
+    public SigningArtifacts SignDocument(string sourceDocumentJson)
+    {
+        JObject request = JsonConvert.DeserializeObject<JObject>(sourceDocumentJson, DocumentSerializerSettings);
+        if (request is null)
+            throw new InvalidDataException("SourceDocumentJson.json is empty or invalid.");
+
+        string canonicalString = Serialize(request);
+        string cades = request["documentTypeVersion"]?.Value<string>() == "0.9" ? "ANY" : SignWithCMS(canonicalString);
+
+        JObject signaturesObject = new JObject(
+            new JProperty("signatureType", "I"),
+            new JProperty("value", cades));
+        JArray signaturesArray = new JArray(signaturesObject);
+        request["signatures"] = signaturesArray;
+        string fullSignedDocument = "{\"documents\":[" + request.ToString() + "]}";
+
+        return new SigningArtifacts
+        {
+            CanonicalString = canonicalString,
+            Cades = cades,
+            FullSignedDocument = fullSignedDocument
+        };
     }
        
 
@@ -282,19 +297,27 @@ public class TokenSigner
                 Console.WriteLine("Certificate Verified?: {0}{1}", x509.Verify(), Environment.NewLine);
                 Console.WriteLine("Simple Name: {0}{1}", x509.GetNameInfo(X509NameType.SimpleName, true), Environment.NewLine);
                 Console.WriteLine("Signature Algorithm: {0}{1}", x509.SignatureAlgorithm.FriendlyName, Environment.NewLine);
-                Console.WriteLine("Public Key: {0}{1}", x509.PublicKey.Key.ToXmlString(false), Environment.NewLine);
+                string publicKeyText = Convert.ToBase64String(x509.PublicKey.EncodedKeyValue.RawData);
+                Console.WriteLine("Public Key: {0}{1}", publicKeyText, Environment.NewLine);
                 Console.WriteLine("Certificate Archived?: {0}{1}", x509.Archived, Environment.NewLine);
                 Console.WriteLine("Length of Raw Data: {0}{1}", x509.RawData.Length, Environment.NewLine);               
                 x509.Reset();
             }
-            catch (CryptographicException ex)
+            catch (CryptographicException)
             {
                 Console.WriteLine("Information could not be written out for this certificate.");
-                throw ex;
+                throw;
             }
         }
         store.Close();       
     }
 
+}
+
+public class SigningArtifacts
+{
+    public string CanonicalString { get; set; } = string.Empty;
+    public string Cades { get; set; } = string.Empty;
+    public string FullSignedDocument { get; set; } = string.Empty;
 }
 
