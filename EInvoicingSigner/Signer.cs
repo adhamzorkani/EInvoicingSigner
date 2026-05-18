@@ -79,7 +79,7 @@ public class TokenSigner
             return false;
         }
 
-        string sourceDocumentJson = File.ReadAllText(sourceDocumentPath);
+        string sourceDocumentJson = ReadSourceDocumentFromFile(sourceDocumentPath);
         SigningArtifacts artifacts = SignDocument(sourceDocumentJson);
         File.WriteAllBytes(Path.Combine(folderPath, "CanonicalString.txt"), Encoding.UTF8.GetBytes(artifacts.CanonicalString));
         File.WriteAllBytes(Path.Combine(folderPath, "Cades.txt"), Encoding.UTF8.GetBytes(artifacts.Cades));
@@ -88,11 +88,15 @@ public class TokenSigner
         return true;
     }
 
+    public static string ReadSourceDocumentFromFile(string filePath)
+    {
+        using var reader = new StreamReader(filePath, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
     public SigningArtifacts SignDocument(string sourceDocumentJson)
     {
-        JObject request = JsonConvert.DeserializeObject<JObject>(sourceDocumentJson, DocumentSerializerSettings);
-        if (request is null)
-            throw new InvalidDataException("SourceDocumentJson.json is empty or invalid.");
+        JObject request = ParseSourceDocument(sourceDocumentJson);
 
         string canonicalString = Serialize(request);
         string cades = request["documentTypeVersion"]?.Value<string>() == "0.9" ? "ANY" : SignWithCMS(canonicalString);
@@ -111,7 +115,43 @@ public class TokenSigner
             FullSignedDocument = fullSignedDocument
         };
     }
-       
+
+    private static JObject ParseSourceDocument(string sourceDocumentJson)
+    {
+        sourceDocumentJson = sourceDocumentJson.Trim().TrimStart('\uFEFF');
+        if (sourceDocumentJson.Length == 0)
+            throw new InvalidDataException("The JSON file is empty.");
+
+        JToken token;
+        try
+        {
+            token = JsonConvert.DeserializeObject<JToken>(sourceDocumentJson, DocumentSerializerSettings)
+                ?? throw new InvalidDataException("The JSON file is empty.");
+        }
+        catch (JsonException ex)
+        {
+            var preview = sourceDocumentJson.Length > 120
+                ? sourceDocumentJson.Substring(0, 120) + "..."
+                : sourceDocumentJson;
+            throw new InvalidDataException(
+                "Could not parse the JSON file. Use a single invoice object (SourceDocumentJson.json) starting with {. " +
+                "Do not use CanonicalString.txt, Cades.txt, or other output files. Preview: " + preview,
+                ex);
+        }
+
+        if (token is JObject wrapper && wrapper["documents"] is JArray documents && documents.Count > 0)
+        {
+            if (documents[0] is JObject firstDocument)
+                return firstDocument;
+            throw new InvalidDataException("The documents array does not contain a valid invoice object.");
+        }
+
+        if (token is JObject invoice)
+            return invoice;
+
+        throw new InvalidDataException(
+            "Expected a JSON invoice object ({...}) or a wrapper like {\"documents\":[{...}]}.");
+    }
 
         private byte[] Hash(string input)
         {
