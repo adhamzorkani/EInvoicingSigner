@@ -1,0 +1,76 @@
+{
+  "documents": [
+    {
+      "issuer": {
+        "type": "B",
+        "id": "641156588",
+        "name": "اوكتو للتجاره والتوزيع",
+        "address": {
+          "branchId": "1",
+          "country": "EG",
+          "governate": "Cairo Governorate",
+          "regionCity": "Qasr El Nil",
+          "street": "Tahrir street",
+          "buildingNumber": "G16"
+        }
+      },
+      "receiver": {
+        "type": "B",
+        "id": "123456789",
+        "name": "Test Company LLC",
+        "address": {
+          "country": "EG",
+          "governate": "Giza Governorate",
+          "regionCity": "Dokki",
+          "street": "Tahrir Street",
+          "buildingNumber": "22"
+        }
+      },
+      "documentType": "i",
+      "documentTypeVersion": "1.0",
+      "dateTimeIssued": "2026-05-19T11:30:00Z",
+      "taxpayerActivityCode": "4630",
+      "internalId": "INV-2026-0001",
+      "invoiceLines": [
+        {
+          "description": "Payment Processing",
+          "itemType": "GS1",
+          "itemCode": "EG-641156588-Octo-TD-002",
+          "unitType": "NAR",
+          "quantity": 1.0,
+          "unitValue": {
+            "currencySold": "EGP",
+            "amountEGP": 1000.0
+          },
+          "salesTotal": 1000.0,
+          "total": 1022.8,
+          "valueDifference": 0.0,
+          "totalTaxableFees": 0.0,
+          "netTotal": 1022.8,
+          "itemsDiscount": 0.0,
+          "taxableItems": [
+            {
+              "taxType": "T1",
+              "amount": 2.8,
+              "subType": "V010",
+              "rate": 14.0
+            }
+          ]
+        }
+      ],
+      "totalSalesAmount": 1020.0,
+      "totalDiscountAmount": 0.0,
+      "netAmount": 1020.0,
+      "taxTotals": [
+        {
+          "taxType": "T1",
+          "amount": 2.8
+        }
+      ],
+      "extraDiscountAmount": 0.0,
+      "totalItemsDiscountAmount": 0.0,
+      "totalAmount": 1022.8,
+      "signatures": ""
+    }
+  ]
+}

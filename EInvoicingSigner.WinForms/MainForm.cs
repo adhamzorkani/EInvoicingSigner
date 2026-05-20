@@ -7,7 +7,6 @@ namespace EInvoicingSigner.WinForms
     public sealed class MainForm : Form
     {
         private readonly TextBox _sourceFileTextBox = new TextBox();
-        private readonly TextBox _pinTextBox = new TextBox();
         private readonly Button _browseFileButton = new Button();
         private readonly Button _signButton = new Button();
         private readonly Button _saveSignedButton = new Button();
@@ -19,7 +18,7 @@ namespace EInvoicingSigner.WinForms
             Text = "Octo ETA E-Invoicing Signer";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Width = 560;
-            Height = 220;
+            Height = 180;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -54,8 +53,6 @@ namespace EInvoicingSigner.WinForms
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90F));
 
             _sourceFileTextBox.Dock = DockStyle.Fill;
-            _pinTextBox.Dock = DockStyle.Fill;
-            _pinTextBox.UseSystemPasswordChar = true;
 
             _browseFileButton.Text = "Browse...";
             _browseFileButton.AutoSize = true;
@@ -64,10 +61,6 @@ namespace EInvoicingSigner.WinForms
             grid.Controls.Add(new Label { Text = "JSON file", AutoSize = true, TextAlign = System.Drawing.ContentAlignment.MiddleLeft }, 0, 0);
             grid.Controls.Add(_sourceFileTextBox, 1, 0);
             grid.Controls.Add(_browseFileButton, 2, 0);
-
-            grid.Controls.Add(new Label { Text = "Token PIN", AutoSize = true, TextAlign = System.Drawing.ContentAlignment.MiddleLeft }, 0, 1);
-            grid.Controls.Add(_pinTextBox, 1, 1);
-            grid.Controls.Add(new Label { Text = "", AutoSize = true }, 2, 1);
 
             return grid;
         }
@@ -117,8 +110,10 @@ namespace EInvoicingSigner.WinForms
                     throw new InvalidOperationException("Please select a valid JSON file.");
 
                 var sourceDocumentJson = TokenSigner.ReadSourceDocumentFromFile(sourceFilePath);
-                var signer = new TokenSigner { Pin = _pinTextBox.Text };
-                var artifacts = signer.SignDocument(sourceDocumentJson);
+                var artifacts = new TokenSigner().SignDocument(sourceDocumentJson);
+
+                if (IsSigningError(artifacts.Cades))
+                    throw new InvalidOperationException(artifacts.Cades);
 
                 _signedDocumentJson = artifacts.FullSignedDocument;
                 _saveSignedButton.Enabled = true;
@@ -129,10 +124,13 @@ namespace EInvoicingSigner.WinForms
                 _signedDocumentJson = null;
                 _saveSignedButton.Enabled = false;
                 _statusLabel.Text = "Failed: " + ex.Message;
-                var detail = ex is InvalidDataException ? ex.Message : ex.ToString();
+                var detail = ex is InvalidDataException or InvalidOperationException ? ex.Message : ex.ToString();
                 MessageBox.Show(this, detail, "Signing Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
+
+        private static bool IsSigningError(string cades) =>
+            cades is "no device detected" or "No slots found" or "Certificate not found";
 
         private void SaveSignedButton_Click(object? sender, EventArgs e)
         {
